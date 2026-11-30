@@ -114,3 +114,22 @@ async def test_the_menu_points_at_the_video(service, database):
     labels = [i.action.label for i in service.reply_text.call_args.kwargs['quick_reply'].items]
     assert '使い方' in text
     assert any('使い方' in l for l in labels), 'メニューのボタンに無い'
+
+
+async def test_it_gives_up_rather_than_retrying_for_ever(database, monkeypatch):
+    """A month's message quota does not come back inside the retry window."""
+    monkeypatch.setattr(settings, 'ADMIN_USER_ID', 'audit-admin')
+    due = only()['send_at']
+    assert await dispatch(FakeApi(fail=fails_with(429)), due) == []
+    api = FakeApi()
+    assert await dispatch(api, due + timedelta(hours=25)) == []
+    assert api.sent == [], '丸1日遅れのお知らせが送られている'
+    warnings = [n for n in await database.notification_backlog()
+                if n['recipient'] == 'audit-admin' and '一斉送信に失敗' in n['body']]
+    assert any('送信されません' in n['body'] for n in warnings), '打ち切りが管理者に伝わっていない'
+
+
+async def test_a_late_start_still_sends_within_the_day(database):
+    """Cloud Run sleeps; the job may first run some minutes after the time."""
+    api = FakeApi()
+    assert await dispatch(api, only()['send_at'] + timedelta(hours=6)) == [only()['id']]

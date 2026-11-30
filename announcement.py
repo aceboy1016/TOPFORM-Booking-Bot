@@ -11,7 +11,7 @@ the same broadcast a no-op on LINE's side.
 """
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from linebot.v3.messaging import BroadcastRequest, TextMessage
 
@@ -78,6 +78,12 @@ async def dispatch(api, now=None):
         if await db.is_done(key): continue
         owner = await db.claim(key, ttl=600)
         if not owner: continue
+        # A day late is no longer the announcement that was planned, and a
+        # month's message quota does not come back within the retry window.
+        if now - ann['send_at'] > timedelta(hours=24):
+            await db.release(key, owner, done=True)
+            await _warn_admin(ann, RuntimeError('24時間以内に送信できませんでした'), False)
+            continue
         try:
             await api.broadcast(
                 BroadcastRequest(messages=[TextMessage(text=ann['body'])]),
