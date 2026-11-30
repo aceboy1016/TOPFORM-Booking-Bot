@@ -46,9 +46,11 @@ async def handle_action(service,event,user):
     # Only harmless pagination and admin-specific legacy actions are accepted raw.
     if raw.get('a')=='activate_user' and uid==settings.ADMIN_USER_ID:
         target=raw.get('uid','')
-        if not await google_call(sheets_service.get_customer_by_line_id,target):
+        registered=await google_call(sheets_service.get_customer_by_line_id,target)
+        if not registered:
             await service.reply_text(token,'顧客マスタの登録を確認してから通知してください。');return
-        await db.enqueue('activation:'+target,target,'予約Botの登録が完了しました。メニューからご利用ください。')
+        from notifications import activation_message
+        await db.enqueue('activation:'+target,target,activation_message(registered.get('name','')))
         await service.reply_text(token,'登録完了通知を受け付けました。');return
     if raw.get('a')=='change_list_more':
         offset=raw.get('off',0)

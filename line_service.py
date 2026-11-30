@@ -398,17 +398,27 @@ class LINEService:
         display_name = await self.get_user_profile(user_id)
         await db.get_or_create_user(user_id, display_name)
 
-        welcome = (
-            f"【 WELCOME 】\n"
-            f"{display_name}様、友だち追加ありがとうございます。\n\n"
-            f"TOPFORM 予約Bot\n"
-            f"(担当: 石原)\n\n"
-            f"📹 はじめての方へ・使い方の動画（1分28秒）\n"
-            f"{settings.HOWTO_VIDEO_URL}\n\n"
-            f"※ Botでの予約は「仮予約」です。\n"
-            f"スタッフが確認後、確定メッセージをお送りします。\n\n"
-            f"以下よりメニューをお選びください。"
-        )
+        # Someone re-adding the bot is already in the customer master and can
+        # use it at once. Everyone else waits for the administrator, so telling
+        # them to pick from the menu would only meet the gatekeeper's refusal.
+        try:
+            customer = await google_call(sheets_service.get_customer_by_line_id, user_id)
+        except Exception:
+            customer = None
+        if customer:
+            from notifications import activation_message
+            welcome = activation_message(customer.get('name') or display_name)
+        else:
+            welcome = (
+                f"【 WELCOME 】\n"
+                f"{display_name}様、友だち追加ありがとうございます。\n\n"
+                f"TOPFORM 予約Bot\n"
+                f"(担当: 石原)\n\n"
+                f"ご利用にはお客様情報の登録が必要です。\n"
+                f"担当が登録を行い、完了のご連絡をこのLINEへお送りしますので、"
+                f"少々お待ちください🌱\n\n"
+                f"※ 登録が完了しましたら、使い方のご案内もあわせてお送りします。"
+            )
         if settings.ADMIN_USER_ID and user_id != settings.ADMIN_USER_ID:
             await db.enqueue('follow:'+user_id, settings.ADMIN_USER_ID,
                 f'新規友だち追加\n名前: {display_name}\nLINE ID: {user_id}\n顧客マスタへの登録を確認してください。')

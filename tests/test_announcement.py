@@ -9,6 +9,8 @@ from unittest.mock import AsyncMock
 
 from announcement import announcements, dispatch, key_for, retry_key
 from config import settings
+import booking_actions
+import line_service as ls
 from tests.test_flows import event, user, customer
 
 
@@ -92,13 +94,38 @@ async def test_every_announcement_has_its_own_id(database):
     assert len(ids) == len(set(ids)), 'idが重複すると後のお知らせが送られない'
 
 
-async def test_the_welcome_message_carries_the_video(service, database, monkeypatch):
+async def test_a_new_friend_is_told_to_wait_rather_than_shown_the_menu(
+        service, database, monkeypatch):
+    """Registration comes after friending; the gatekeeper refuses until then."""
+    monkeypatch.setattr(service, 'get_user_profile', AsyncMock(return_value='架空太郎'))
+    monkeypatch.setattr(settings, 'ADMIN_USER_ID', '')
+    monkeypatch.setattr(ls.sheets_service, 'get_customer_by_line_id', lambda uid: None)
+    await service.handle_follow_event(event())
+    text = service.reply_text.call_args.args[1]
+    assert '登録' in text and 'お待ち' in text
+    assert settings.HOWTO_VIDEO_URL not in text, '使えない段階で使い方を案内している'
+
+
+async def test_registration_completing_sends_the_welcome_with_the_video(
+        service, database, monkeypatch):
+    # The event helper sends as 'u', so that is the administrator here.
+    monkeypatch.setattr(settings, 'ADMIN_USER_ID', 'u')
+    await booking_actions.handle_action(
+        service, event(data={'a': 'activate_user', 'uid': 'u'}), user())
+    queued = [n for n in await database.notification_backlog() if n['recipient'] == 'u']
+    assert len(queued) == 1, '登録完了の通知が届いていない'
+    assert settings.HOWTO_VIDEO_URL in queued[0]['body'], '動画が案内されていない'
+    assert '登録が完了' in queued[0]['body']
+
+
+async def test_someone_re_adding_the_bot_gets_the_full_welcome(
+        service, database, monkeypatch):
+    """They are already registered, so there is nothing to wait for."""
     monkeypatch.setattr(service, 'get_user_profile', AsyncMock(return_value='架空太郎'))
     monkeypatch.setattr(settings, 'ADMIN_USER_ID', '')
     await service.handle_follow_event(event())
     text = service.reply_text.call_args.args[1]
-    assert settings.HOWTO_VIDEO_URL in text, '友だち追加の挨拶に動画が無い'
-    assert '仮予約' in text, '仮予約の説明が消えている'
+    assert settings.HOWTO_VIDEO_URL in text, '登録済みの人に使い方が出ていない'
 
 
 async def test_the_howto_command_offers_the_video(service, database):

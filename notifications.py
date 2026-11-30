@@ -6,6 +6,30 @@ from booking_rules import JST, as_jst, uncovered_holiday_years
 from config import settings
 from database import db
 
+def activation_message(name=''):
+    """The real welcome, sent once the customer master registration is done.
+
+    Adding the bot as a friend comes first and registration can take a while,
+    so the instructions wait until the member can actually use it: at friend
+    time they would be telling someone to do something the gatekeeper refuses.
+    """
+    return (
+        '🎉 予約Botの登録が完了しました\n\n'
+        + (name + '様、' if name else '')
+        + 'お待たせしました。\n'
+        'これからこのLINEでご予約いただけます。\n\n'
+        '📹 使い方の動画（1分28秒）\n'
+        + settings.HOWTO_VIDEO_URL + '\n\n'
+        '・日時を1行送るだけで予約できます\n'
+        '　（例）12/5 19:00 恵比寿\n'
+        '・「予約確認」で今のご予約が見られます\n'
+        '・「使い方」と送れば、いつでもこの動画を開けます\n\n'
+        '※ Botでの予約は「仮予約」です。\n'
+        'スタッフが確認後、確定のご連絡をいたします📩\n\n'
+        'まずは「予約する」と送ってみてください😊'
+    )
+
+
 async def warn_missing_holidays(now=None):
     """Tell the administrator before the booking window reaches an unlisted year.
 
