@@ -76,7 +76,12 @@ def test_a_destination_day_never_lands_in_the_past():
     prefix = month_prefix(end_of_month, 1)
     year, month = (int(p) for p in prefix.strip('/').split('/'))
     assert date(year, month, 1) >= today, f'{prefix}1日 は過去'
-    assert (year, month) != (end_of_month.year, end_of_month.month)
+    # The month only has to roll forward when this month's 1st is already gone.
+    # On the 1st itself that day is still ahead, and month_prefix leaves it in
+    # the booking's own month on purpose (see its docstring): the destination is
+    # shown for confirmation before anything is submitted.
+    if date(end_of_month.year, end_of_month.month, 1) < today:
+        assert (year, month) != (end_of_month.year, end_of_month.month)
     # A day still ahead of today keeps the booking's own month.
     ahead = today + timedelta(days=3)
     assert month_prefix(ahead, ahead.day) == f'{ahead.year}/{ahead.month}/'

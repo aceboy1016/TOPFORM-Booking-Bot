@@ -340,6 +340,10 @@ class LINEService:
             await self._show_hayamihyo_link(reply_token)
             return
 
+        if "使い方" in text or "つかいかた" in text or "説明書" in text:
+            await self._show_howto(reply_token)
+            return
+
         if "予約変更" in text:
             await db.clear_session(user_id)  # Clear any active session first
             await self._show_booking_change_list(reply_token, user_id, user)
@@ -399,6 +403,8 @@ class LINEService:
             f"{display_name}様、友だち追加ありがとうございます。\n\n"
             f"TOPFORM 予約Bot\n"
             f"(担当: 石原)\n\n"
+            f"📹 はじめての方へ・使い方の動画（1分28秒）\n"
+            f"{settings.HOWTO_VIDEO_URL}\n\n"
             f"※ Botでの予約は「仮予約」です。\n"
             f"スタッフが確認後、確定メッセージをお送りします。\n\n"
             f"以下よりメニューをお選びください。"
@@ -1190,6 +1196,70 @@ class LINEService:
     async def _show_user_bookings(self,reply_token,user_id,user):
         await self._show_user_bookings_simple(reply_token,user_id,user)
 
+    async def _show_howto(self, reply_token: str):
+        """Point at the walkthrough video."""
+        flex = {
+            "type": "bubble",
+            "size": "kilo",
+            "hero": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {
+                        "type": "text",
+                        "text": "📹 予約Botの使い方",
+                        "weight": "bold",
+                        "size": "xl",
+                        "color": "#1a1a2e",
+                        "align": "center",
+                    },
+                    {
+                        "type": "text",
+                        "text": "動画でご案内します（1分28秒）",
+                        "size": "sm",
+                        "color": "#666666",
+                        "align": "center",
+                        "margin": "sm",
+                    },
+                ],
+                "paddingAll": "20px",
+                "backgroundColor": "#eef7f8",
+            },
+            "body": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {
+                        "type": "text",
+                        "text": "予約・確認・変更・取消のやり方を、\n実際の画面で順番にご説明します。",
+                        "wrap": True,
+                        "size": "sm",
+                        "color": "#444444",
+                    },
+                ],
+                "paddingAll": "15px",
+            },
+            "footer": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {
+                        "type": "button",
+                        "action": {
+                            "type": "uri",
+                            "label": "動画を見る ▶",
+                            "uri": settings.HOWTO_VIDEO_URL,
+                        },
+                        "style": "primary",
+                        "color": "#167D8D",
+                    },
+                ],
+                "paddingAll": "15px",
+            },
+        }
+
+        await self.reply_flex(reply_token, "予約Botの使い方（動画でご案内）", flex)
+
     async def _show_hayamihyo_link(self, reply_token: str):
         """Show link to the booking web page (早見表)."""
         flex = {
@@ -1374,6 +1444,9 @@ class LINEService:
                 QuickReplyItem(
                     action=MessageAction(label="📋 早見表", text="早見表")
                 ),
+                QuickReplyItem(
+                    action=MessageAction(label="📹 使い方", text="使い方")
+                ),
             ]
         )
 
@@ -1383,7 +1456,8 @@ class LINEService:
             "どんなご希望ですか？😊\n\n"
             "📅 予約する\n"
             "📖 予約確認\n"
-            "📋 早見表\n\n"
+            "📋 早見表\n"
+            "📹 使い方（動画）\n\n"
             "※ 日時を入力すると空き状況も確認できます。\n"
             "(例:「2/20空いてる？」「明日空き」)",
             quick_reply=quick_reply,

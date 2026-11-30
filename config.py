@@ -33,6 +33,8 @@ class Settings:
 
     # 石原早見表 Web URL (既存の ishihara-booking Vercelサイト)
     HAYAMIHYO_URL: str = os.getenv("HAYAMIHYO_URL", "https://ishihara-booking.vercel.app")
+    # 使い方の解説動画。挨拶メッセージ・「使い方」コマンド・お知らせで案内する。
+    HOWTO_VIDEO_URL: str = os.getenv("HOWTO_VIDEO_URL", "https://youtube.com/shorts/hfrAOUP4Y6I")
 
     # Database (予約履歴用)
     DATABASE_PATH: str = os.getenv("DATABASE_PATH", "./topform_line.db")

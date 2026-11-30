@@ -141,13 +141,25 @@ async def retry_notifications():
     # Watched days are checked here rather than on their own schedule: this
     # already runs every few minutes, and an opening is not urgent to the minute.
     from slot_watch import check
+    # Announcements ride here too: they are due to the minute but not urgent
+    # to it, and this is the only thing that runs on a schedule.
+    from announcement import dispatch as send_announcements
     reported=await check(line_service)
+    announced=await send_announcements(line_service._api)
     await flush_notifications(line_service._api)
-    return {'status':'processed','slots_reported':reported}
+    return {'status':'processed','slots_reported':reported,'announcements_sent':announced}
 
 @app.get('/api/notifications',dependencies=[Depends(require_admin)])
 async def notification_backlog():
     return {'notifications':await db.notification_backlog()}
+
+@app.get('/api/announcements',dependencies=[Depends(require_admin)])
+async def announcement_status():
+    """What is queued to go out to every friend, and what already went."""
+    from announcement import announcements,key_for
+    return {'announcements':[{'id':a['id'],'send_at':a['send_at'].isoformat(),
+        'sent':bool(await db.is_done(key_for(a['id']))),'body':a['body']}
+        for a in announcements()]}
 
 @app.get('/api/requests',dependencies=[Depends(require_admin)])
 async def pending_requests(): return {'requests':await db.pending_bookings()}
