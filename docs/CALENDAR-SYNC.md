@@ -34,8 +34,7 @@ Botは報告を受けて、その予約に対応する予定IDを覚える。だ
 
 1. [script.google.com](https://script.google.com) を **`j.ishihara@topform.jp` でログインした状態**で開く
 2. 「新しいプロジェクト」→ 名前を「TOPFORM 予約カレンダー同期」などにする
-3. `gas/calendar-sync.gs` の中身を全部貼り付ける
-4. 先頭の `BASE_URL` を Cloud Run のURLに書き換える（末尾のスラッシュは付けない）
+3. `gas/calendar-sync.gs` の中身を全部貼り付ける（URLは埋め込み済み。書き換え不要）
 
 ### 2. トークンを入れる
 

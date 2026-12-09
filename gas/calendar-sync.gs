@@ -15,8 +15,8 @@
  * 設定は docs/CALENDAR-SYNC.md を参照。
  */
 
-// Cloud Run のURL。末尾にスラッシュを付けないこと。
-const BASE_URL = 'https://ここにCloudRunのURLを貼る';
+// 予約BotのURL。書き換える必要はない。
+const BASE_URL = 'https://topform-booking-bot-wepdztdgra-an.a.run.app';
 
 // 書き込み先。石原さんの業務カレンダー。
 const CALENDAR_ID = 'j.ishihara@topform.jp';
