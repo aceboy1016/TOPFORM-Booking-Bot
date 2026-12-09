@@ -50,7 +50,9 @@ async def warn_missing_holidays(now=None):
 async def flush_notifications(api,limit=5):
     if api is None: return
     for row in await db.pending_notifications(limit=limit):
-        if row['kind']=='sheet' or row['kind'].startswith('flex:') or row['body'].startswith(('🔔 キャンセル待ち','キャンセル待ち 承諾','キャンセル待ち 辞退')):
+        # The calendar is written by gas/calendar-sync.gs now, so a warning that
+        # the service account could not write it asks for work already done.
+        if row['kind']=='sheet' or row['kind'].startswith('flex:') or row['body'].startswith(('🔔 キャンセル待ち','キャンセル待ち 承諾','キャンセル待ち 辞退','⚠️ カレンダーへの自動登録に失敗しました')):
             await db.discard_notification(row['id'])
             continue
         # LINE retry keys have a finite deduplication window. Do not automatically

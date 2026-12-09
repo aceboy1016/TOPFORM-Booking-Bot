@@ -44,3 +44,13 @@ async def test_stale_offer_projection_does_not_overwrite_response(database,monke
     await flush_notifications(AsyncMock())
     assert ('id','通知済み') not in calls
     assert calls==[]
+
+
+async def test_leftover_calendar_warnings_are_never_delivered(database):
+    """gas/calendar-sync.gs writes the calendar now, so the old warning that the
+    service account could not write it asks for work that is already done."""
+    await database.enqueue('hold-failed:x','admin',
+        '⚠️ カレンダーへの自動登録に失敗しました。\n\n👤 架空太郎 様\n📅 12/20（土）10:00')
+    api=AsyncMock();await flush_notifications(api)
+    assert api.push_message.await_count==0, '止めたはずの失敗通知が送られている'
+    assert await database.notification_backlog()==[]
