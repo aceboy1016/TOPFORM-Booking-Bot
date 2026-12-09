@@ -76,6 +76,10 @@ async def handle_action(service,event,user):
         from conversation_extras import confirm_support
         await confirm_support(service,token,uid,user,context)
         return
+    if action == 'bulk_submit':
+        from bulk_room_options import submit
+        await submit(service,token,uid,user,data)
+        return
     if action == 'bulk_room_pick':
         current = await db.get_session(uid)
         context = json.loads(current.get('flow_data', '{}')) if current else {}
