@@ -153,6 +153,15 @@ async def retry_notifications():
 async def notification_backlog():
     return {'notifications':await db.notification_backlog()}
 
+@app.get('/api/calendar/write-check',dependencies=[Depends(require_admin)])
+async def calendar_write_check():
+    """Whether provisional bookings can be written to the trainer's calendar.
+
+    Reports the service account the calendar has to be shared with, which is
+    the one value that cannot be read off the code.
+    """
+    return await google_call(calendar_service.write_selftest)
+
 @app.get('/api/announcements',dependencies=[Depends(require_admin)])
 async def announcement_status():
     """What is queued to go out to every friend, and what already went."""

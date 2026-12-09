@@ -145,3 +145,79 @@ async def test_switched_off_it_writes_nothing_and_says_nothing(service, database
     assert len(await database.get_user_bookings('u')) == 1, '予約は通常どおり受け付ける'
     assert [n for n in await database.notification_backlog()
             if '自動登録に失敗' in n['body']] == [], '失敗警告が出ている'
+
+
+def test_the_hold_ships_switched_on():
+    """Off, a booked slot keeps being offered to the next member."""
+    import config
+    assert config.HOLD_SLOTS_ON_CALENDAR is True
+
+
+class Denied(Exception):
+    resp = Mock(status=403)
+
+    def __str__(self): return 'requiredAccessLevel'
+
+
+async def test_a_permission_failure_names_the_account_to_grant(service, database, monkeypatch):
+    """Guessing that address is what made the first attempt fail."""
+    monkeypatch.setattr(settings, 'ADMIN_USER_ID', 'audit-admin')
+    monkeypatch.setattr(calendar_service, '_credentials',
+                        Mock(service_account_email='bot@topform.iam.gserviceaccount.com'))
+    def explode(*a, **k): raise Denied()
+    monkeypatch.setattr(calendar_service, 'hold_slot', explode)
+    slot = future().replace(hour=17)
+    await service.handle_text_message(event(
+        f'【予約希望】\n{slot:%Y/%m/%d} 17:00〜18:00 @半蔵門'), user())
+    assert len(await database.get_user_bookings('u')) == 1, '予約が失われている'
+    body = [n['body'] for n in await database.notification_backlog()
+            if n['recipient'] == 'audit-admin' and '自動登録に失敗' in n['body']][0]
+    assert 'bot@topform.iam.gserviceaccount.com' in body, '権限を付ける先が書かれていない'
+    assert '予定の変更権限' in body, '何をすればよいか書かれていない'
+
+
+async def test_an_ordinary_failure_does_not_blame_permissions(service, database, monkeypatch):
+    monkeypatch.setattr(settings, 'ADMIN_USER_ID', 'audit-admin')
+    def explode(*a, **k): raise RuntimeError('calendar down')
+    monkeypatch.setattr(calendar_service, 'hold_slot', explode)
+    slot = future().replace(hour=17)
+    await service.handle_text_message(event(
+        f'【予約希望】\n{slot:%Y/%m/%d} 17:00〜18:00 @半蔵門'), user())
+    body = [n['body'] for n in await database.notification_backlog()
+            if n['recipient'] == 'audit-admin' and '自動登録に失敗' in n['body']][0]
+    assert '予定の変更権限' not in body, '権限と無関係な失敗で権限の話をしている'
+
+
+def test_the_write_check_reports_the_account_and_cleans_up(monkeypatch):
+    calls = []
+    def insert(calendarId, body):
+        calls.append(('insert', body['id']))
+        return Mock(execute=Mock(return_value={'id': body['id']}))
+    def delete(calendarId, eventId):
+        calls.append(('delete', eventId))
+        return Mock(execute=Mock(return_value=''))
+    monkeypatch.setattr(cs, 'build', lambda *a, **k: Mock(
+        events=Mock(return_value=Mock(insert=insert, delete=delete))))
+    monkeypatch.setattr(calendar_service, '_credentials',
+                        Mock(service_account_email='bot@example.iam.gserviceaccount.com'))
+    result = cs.CalendarService.write_selftest(calendar_service)
+    assert result['can_write'] is True
+    assert result['service_account'] == 'bot@example.iam.gserviceaccount.com'
+    assert [kind for kind, _ in calls] == ['insert', 'delete'], '確認用の予定を残している'
+    assert calls[0][1] == calls[1][1]
+    # Google only accepts lowercase base32hex ids.
+    assert calls[0][1].isalnum() and calls[0][1].islower()
+    assert all(c in '0123456789abcdefghijklmnopqrstuv' for c in calls[0][1])
+
+
+def test_the_write_check_reports_a_missing_permission(monkeypatch):
+    def insert(calendarId, body): raise Denied()
+    monkeypatch.setattr(cs, 'build', lambda *a, **k: Mock(
+        events=Mock(return_value=Mock(insert=insert))))
+    monkeypatch.setattr(calendar_service, '_credentials',
+                        Mock(service_account_email='bot@example.iam.gserviceaccount.com'))
+    result = cs.CalendarService.write_selftest(calendar_service)
+    assert result['can_write'] is False
+    assert '403' in result['detail']
+    assert result['service_account'] == 'bot@example.iam.gserviceaccount.com', \
+        '権限を付ける先が分からない'

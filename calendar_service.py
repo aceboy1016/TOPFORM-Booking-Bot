@@ -187,6 +187,53 @@ class CalendarService:
             raise
         return created.get("id", body["id"])
 
+    def write_selftest(self) -> dict:
+        """Can this service account write to the trainer's work calendar?
+
+        The permission is granted outside this repository, by sharing that
+        calendar with the service account, so nothing in the code says whether
+        it is there. This writes a short event far in the future and removes it
+        again, and reports the account the calendar has to be shared with —
+        guessing that address was what made the first attempt fail.
+        """
+        calendar_id = CALENDAR_IDS["ishihara_work"]
+        account = getattr(self._credentials, "service_account_email", "") or ""
+        if not self._credentials:
+            return {"service_account": "", "calendar": calendar_id, "can_write": False,
+                    "detail": "カレンダーの認証情報が読み込めていません。"}
+        import google_auth_httplib2, httplib2
+        http = google_auth_httplib2.AuthorizedHttp(
+            self._credentials, http=httplib2.Http(timeout=GOOGLE_API_TIMEOUT)
+        )
+        service = build("calendar", "v3", http=http)
+        # Far enough out that a leftover probe cannot be mistaken for a booking.
+        probe = (datetime.now(JST) + timedelta(days=400)).replace(
+            hour=4, minute=0, second=0, microsecond=0)
+        body = {
+            "id": "topformcheck" + probe.strftime("%Y%m%d"),
+            "summary": "書き込み確認（自動で削除されます）",
+            "start": {"dateTime": probe.isoformat(), "timeZone": "Asia/Tokyo"},
+            "end": {"dateTime": (probe + timedelta(minutes=15)).isoformat(),
+                    "timeZone": "Asia/Tokyo"},
+        }
+        # Any failure is an answer here, so none of them may become a 500.
+        def why(exc):
+            return getattr(getattr(exc, "resp", None), "status", None) or type(exc).__name__
+        try:
+            service.events().insert(calendarId=calendar_id, body=body).execute()
+        except Exception as exc:
+            if why(exc) != 409:  # 409 means an earlier probe is still there
+                return {"service_account": account, "calendar": calendar_id, "can_write": False,
+                        "detail": f"書き込めませんでした（{why(exc)}）。"}
+        try:
+            service.events().delete(calendarId=calendar_id, eventId=body["id"]).execute()
+        except Exception as exc:
+            return {"service_account": account, "calendar": calendar_id, "can_write": True,
+                    "detail": f"書き込めましたが確認用の予定を消せませんでした（{why(exc)}）。"
+                              f"{probe:%Y/%m/%d %H:%M} の予定を手動で削除してください。"}
+        return {"service_account": account, "calendar": calendar_id, "can_write": True,
+                "detail": "書き込みと削除ができました。"}
+
     def _transform_event(self, event: dict, store: str, source: str = "work") -> Optional[Booking]:
         """Convert Google Calendar event to Booking object."""
         start = event.get("start", {})

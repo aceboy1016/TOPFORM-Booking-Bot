@@ -111,10 +111,11 @@ ADVANCE_BOOKING_MONTHS = 2  # 2ヶ月先まで予約可
 GOOGLE_API_TIMEOUT = 15
 
 # 仮予約を受け付けた時点でカレンダーへ書き込むかどうか。
-# 書き込み先の j.ishihara@topform.jp は会社のカレンダーで、サービス
-# アカウントに編集権限を付けられないため停止している。権限が付いたら
-# True に戻すだけで再開できる（calendar_hold.py は変更不要）。
-HOLD_SLOTS_ON_CALENDAR = False
+# 書き込み先は j.ishihara@topform.jp。サービスアカウントに編集権限が
+# 必要で、無い場合は予約自体は通したうえで管理者へ通知する（権限を
+# 付けるべきアカウント名も通知に入る: calendar_hold.grant_hint）。
+# 権限の有無は GET /api/calendar/write-check で確認できる。
+HOLD_SLOTS_ON_CALENDAR = True
 
 # 祝日データが尽きる何日前から管理者へ知らせるか。
 # 受付可能な期間へ未登録の年が入る前に気づけるだけの余裕を取る。
