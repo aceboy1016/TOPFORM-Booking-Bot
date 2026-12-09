@@ -71,6 +71,19 @@ class BookingData:
     last_update: str = ""
 
 
+def calendar_title(store: str, name: str) -> str:
+    """How a booking reads on the trainer's calendar: (恵)木村様.
+
+    The family name alone identifies who it is and keeps the entry short in a
+    day view. Customer records write the name as "木村 圭吾" or "木村　圭吾";
+    without a separator a Japanese name cannot be split safely, so the whole
+    thing is kept rather than guessed at.
+    """
+    family = (str(name or "").split() or [""])[0]
+    marker = STORE_MARKERS.get(store, "")
+    return marker + family + "様" if family else marker + "お客様"
+
+
 class CalendarService:
     """Google Calendar API Service."""
 
@@ -167,7 +180,7 @@ class CalendarService:
         slot = as_jst(slot)
         body = {
             "id": re.sub(r"[^0-9a-v]", "", event_id.lower()),
-            "summary": marker + (name or "お客様") + "様",
+            "summary": calendar_title(store, name),
             "start": {"dateTime": slot.isoformat(), "timeZone": "Asia/Tokyo"},
             "end": {"dateTime": (slot + timedelta(minutes=SESSION_DURATION)).isoformat(),
                     "timeZone": "Asia/Tokyo"},

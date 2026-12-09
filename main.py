@@ -165,13 +165,12 @@ async def calendar_queue():
     edit rights outside itself), so the script runs as the calendar's owner and
     does it instead.
     """
-    from calendar_service import STORE_MARKERS
+    from calendar_service import calendar_title
     queue=await db.calendar_queue()
     def entry(row):
         slot=as_jst(datetime.fromisoformat(row['slot_datetime']))
-        name=(row.get('metadata') or {}).get('customer_name') or 'お客様'
         return {'id':row['public_id'],
-                'title':STORE_MARKERS.get(row['store'],'')+name+'様',
+                'title':calendar_title(row['store'],(row.get('metadata') or {}).get('customer_name')),
                 'start':slot.isoformat(),
                 'end':(slot+timedelta(minutes=SESSION_DURATION)).isoformat()}
     return {'create':[entry(r) for r in queue['create']],

@@ -52,7 +52,7 @@ async def test_a_provisional_booking_is_offered_with_its_store_marker(client, da
     assert len(entries) == 1
     entry = entries[0]
     assert entry['id'] == public_id
-    assert entry['title'] == '(恵)木村 圭吾様', 'カレンダーの表示名が違う'
+    assert entry['title'] == '(恵)木村様', 'カレンダーの表示名が違う'
     assert entry['start'].startswith(slot.strftime('%Y-%m-%dT17:00'))
     assert entry['end'].startswith(slot.strftime('%Y-%m-%dT18:00'))
 
@@ -113,3 +113,16 @@ async def test_an_unknown_id_changes_nothing(client, database):
     response = await client.post('/api/calendar/queue', headers=auth(), json={
         'created': [{'id': 'no-such-booking', 'event_id': 'evt-1'}]})
     assert response.status_code == 200 and response.json()['updated'] == 0
+
+
+@pytest.mark.parametrize('stored,shown', [
+    ('木村 圭吾', '(恵)木村様'),          # 半角スペース
+    ('木村　圭吾', '(恵)木村様'),          # 全角スペース
+    ('木村', '(恵)木村様'),                # 名字のみ
+    ('木村圭吾', '(恵)木村圭吾様'),        # 区切り無し: 分けずにそのまま
+    ('', '(恵)お客様'),                    # 名前が無い: 「お客様様」にしない
+])
+async def test_the_title_uses_the_family_name_alone(client, database, stored, shown):
+    """フルネームは日毎の表示で長い。区切りが無ければ推測せずそのまま残す。"""
+    await booked(database, name=stored)
+    assert (await queue(client))['create'][0]['title'] == shown
