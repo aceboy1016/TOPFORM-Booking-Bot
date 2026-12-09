@@ -16,7 +16,7 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from config import settings
 from booking_rules import JST, as_jst
-from database import current_event, now_iso, decode
+from database import current_event, now_iso, decode, calendar_split
 
 
 class _Unit:
@@ -442,6 +442,28 @@ class FirestoreDatabase:
                     unit.put(old_ref, old)
             from booking_cards import result_card
             await self._enqueue(unit,'review:'+public_id,row['line_user_id'],json.dumps(result_card(row,state),ensure_ascii=False),'card')
+            return True
+        return await self._run(operation)
+
+    async def calendar_queue(self, limit=50):
+        """Upcoming bookings the calendar does not match yet (see the SQL backend)."""
+        query = self.collection('bookings').where(
+            filter=FieldFilter('slot_datetime', '>=', now_iso())
+        ).order_by('slot_datetime').limit(limit)
+        return calendar_split([decode(snap.to_dict()) async for snap in query.stream()])
+
+    async def set_calendar_event(self, public_id, event_id):
+        """Remember the calendar entry standing for this booking; empty forgets it."""
+        if not public_id: return False
+        async def operation(unit):
+            ref = self.ref('bookings', str(public_id))
+            row = await unit.get(ref)
+            if not row: return False
+            extra = json.loads(row.get('metadata') or '{}')
+            if event_id: extra['calendar_event'] = str(event_id)
+            else: extra.pop('calendar_event', None)
+            row['metadata'] = json.dumps(extra, ensure_ascii=False)
+            unit.put(ref, row)
             return True
         return await self._run(operation)
 

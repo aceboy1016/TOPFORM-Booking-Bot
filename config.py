@@ -110,12 +110,13 @@ ADVANCE_BOOKING_MONTHS = 2  # 2ヶ月先まで予約可
 # インスタンス全体が停止してLINEのWebhookも受けられなくなるため必須。
 GOOGLE_API_TIMEOUT = 15
 
-# 仮予約を受け付けた時点でカレンダーへ書き込むかどうか。
-# 書き込み先は j.ishihara@topform.jp。サービスアカウントに編集権限が
-# 必要で、無い場合は予約自体は通したうえで管理者へ通知する（権限を
-# 付けるべきアカウント名も通知に入る: calendar_hold.grant_hint）。
+# サービスアカウントから直接カレンダーへ書き込むかどうか。
+# greenine.co.jp の管理者設定が組織外アカウントへの編集権限を禁じており、
+# どのサービスアカウントでも必ず403になるため停止している。代わりに
+# gas/calendar-sync.gs が石原さん本人の権限で書き込む（docs/CALENDAR-SYNC.md）。
+# 組織の設定が変われば、権限を付けたうえで True に戻すだけでよい。
 # 権限の有無は GET /api/calendar/write-check で確認できる。
-HOLD_SLOTS_ON_CALENDAR = True
+HOLD_SLOTS_ON_CALENDAR = False
 
 # 祝日データが尽きる何日前から管理者へ知らせるか。
 # 受付可能な期間へ未登録の年が入る前に気づけるだけの余裕を取る。

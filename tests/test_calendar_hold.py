@@ -147,10 +147,11 @@ async def test_switched_off_it_writes_nothing_and_says_nothing(service, database
             if '自動登録に失敗' in n['body']] == [], '失敗警告が出ている'
 
 
-def test_the_hold_ships_switched_on():
-    """Off, a booked slot keeps being offered to the next member."""
+def test_the_direct_write_stays_off():
+    """It can only 403: the organisation forbids granting edit rights outside
+    itself, so gas/calendar-sync.gs writes as the calendar's owner instead."""
     import config
-    assert config.HOLD_SLOTS_ON_CALENDAR is True
+    assert config.HOLD_SLOTS_ON_CALENDAR is False
 
 
 class Denied(Exception):

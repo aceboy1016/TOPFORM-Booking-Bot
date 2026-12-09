@@ -44,6 +44,21 @@ waitlist = Table('waitlist_requests',metadata,Column('id',Text,primary_key=True)
 
 
 def now_iso(): return datetime.now(JST).isoformat()
+def calendar_split(rows):
+    """Split upcoming bookings into what the calendar is missing and what it should drop.
+
+    A provisional booking belongs on the calendar so its slot stops being
+    offered. Once it leaves that state the hold has done its job: a confirmed
+    booking gets the administrator's own entry, and a rejected or cancelled one
+    should free the slot again.
+    """
+    create = [r for r in rows
+              if r['status'] == 'provisional' and not (r.get('metadata') or {}).get('calendar_event')]
+    remove = [r for r in rows
+              if r['status'] != 'provisional' and (r.get('metadata') or {}).get('calendar_event')]
+    return {'create': create, 'remove': remove}
+
+
 def decode(row):
     result=dict(row)
     if 'metadata' in result:
@@ -311,6 +326,33 @@ class Database:
                 await conn.execute(update(bookings).where(bookings.c.public_id==original['id'],bookings.c.line_user_id==row['line_user_id']).values(status='superseded'))
             from booking_cards import result_card
             await self._enqueue(conn,'review:'+public_id,row['line_user_id'],json.dumps(result_card(dict(row),state),ensure_ascii=False),'card')
+            return True
+
+    async def calendar_queue(self,limit=50):
+        """Upcoming bookings the calendar does not match yet.
+
+        The service account cannot write to the work calendar: the Workspace
+        policy forbids granting edit rights to anyone outside the organisation,
+        and a service account is always outside it. An Apps Script running as
+        the calendar's owner reads this and reports back what it did.
+        """
+        async with self.engine.connect() as conn:
+            rows=[decode(r) for r in (await conn.execute(select(bookings).where(
+                bookings.c.slot_datetime>=now_iso()).order_by(
+                bookings.c.slot_datetime).limit(limit))).mappings()]
+        return calendar_split(rows)
+
+    async def set_calendar_event(self,public_id,event_id):
+        """Remember the calendar entry standing for this booking; empty forgets it."""
+        if not public_id: return False
+        async with self.engine.begin() as conn:
+            row=(await conn.execute(select(bookings).where(bookings.c.public_id==str(public_id)))).mappings().first()
+            if not row: return False
+            extra=json.loads(row['metadata'] or '{}')
+            if event_id: extra['calendar_event']=str(event_id)
+            else: extra.pop('calendar_event',None)
+            await conn.execute(update(bookings).where(bookings.c.id==row['id']).values(
+                metadata=json.dumps(extra,ensure_ascii=False)))
             return True
 
     async def pending_booking(self,public_id):

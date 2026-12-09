@@ -3,7 +3,7 @@ import json
 import logging
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 from fastapi import FastAPI, Request, HTTPException, Depends
 from fastapi.responses import JSONResponse
@@ -11,8 +11,8 @@ from pydantic import BaseModel, Field
 from linebot.v3 import WebhookParser
 from linebot.v3.exceptions import InvalidSignatureError
 from linebot.v3.webhooks import MessageEvent, TextMessageContent, PostbackEvent, FollowEvent
-from config import settings
-from booking_rules import JST
+from config import settings, SESSION_DURATION
+from booking_rules import JST, as_jst
 from calendar_service import calendar_service, CalendarUnavailable, get_available_slots, find_user_bookings
 from sheets_service import sheets_service, SheetsUnavailable
 from database import db, current_event
@@ -152,6 +152,43 @@ async def retry_notifications():
 @app.get('/api/notifications',dependencies=[Depends(require_admin)])
 async def notification_backlog():
     return {'notifications':await db.notification_backlog()}
+
+class CalendarSync(BaseModel):
+    created:list[dict]=Field(default_factory=list)
+    removed:list[str]=Field(default_factory=list)
+
+@app.get('/api/calendar/queue',dependencies=[Depends(require_admin)])
+async def calendar_queue():
+    """What an Apps Script has to add to, or drop from, the work calendar.
+
+    The service account cannot write there (the organisation forbids granting
+    edit rights outside itself), so the script runs as the calendar's owner and
+    does it instead.
+    """
+    from calendar_service import STORE_MARKERS
+    queue=await db.calendar_queue()
+    def entry(row):
+        slot=as_jst(datetime.fromisoformat(row['slot_datetime']))
+        name=(row.get('metadata') or {}).get('customer_name') or 'お客様'
+        return {'id':row['public_id'],
+                'title':STORE_MARKERS.get(row['store'],'')+name+'様',
+                'start':slot.isoformat(),
+                'end':(slot+timedelta(minutes=SESSION_DURATION)).isoformat()}
+    return {'create':[entry(r) for r in queue['create']],
+            'remove':[{'id':r['public_id'],
+                       'event_id':(r.get('metadata') or {}).get('calendar_event','')}
+                      for r in queue['remove']]}
+
+@app.post('/api/calendar/queue',dependencies=[Depends(require_admin)])
+async def calendar_synced(body:CalendarSync):
+    """Record what the script actually did, so nothing is written twice."""
+    done=0
+    for item in body.created:
+        public_id,event_id=str(item.get('id','')),str(item.get('event_id',''))
+        if public_id and event_id and await db.set_calendar_event(public_id,event_id): done+=1
+    for public_id in body.removed:
+        if public_id and await db.set_calendar_event(str(public_id),''): done+=1
+    return {'status':'recorded','updated':done}
 
 @app.get('/api/calendar/write-check',dependencies=[Depends(require_admin)])
 async def calendar_write_check():
