@@ -26,6 +26,7 @@ jobs:
         with:
           install_components: cloud-firestore-emulator
       - name: Start local Firestore emulator
+        id: emulator
         run: |
           gcloud emulators firestore start --host-port=127.0.0.1:8681 --project=topform-test --quiet > /tmp/firestore.log 2>&1 &
           python - <<'PY'
@@ -36,6 +37,11 @@ jobs:
               except OSError: time.sleep(1)
           else: raise RuntimeError('Firestore emulator did not start')
           PY
+      # Without this the emulator's own error is thrown away and the only
+      # evidence left is that the port never opened.
+      - name: Firestore emulator log
+        if: always() && steps.emulator.outcome == 'failure'
+        run: cat /tmp/firestore.log || echo '(ログがありません)'
       - run: python -m pytest -q
         env:
           FIRESTORE_EMULATOR_HOST: 127.0.0.1:8681
