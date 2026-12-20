@@ -48,14 +48,20 @@ def calendar_split(rows):
     """Split upcoming bookings into what the calendar is missing and what it should drop.
 
     A provisional booking belongs on the calendar so its slot stops being
-    offered. Once it leaves that state the hold has done its job: a confirmed
-    booking gets the administrator's own entry, and a rejected or cancelled one
-    should free the slot again.
+    offered, whether it is a new booking or the destination of a change: both
+    are stored the same way. Once it leaves that state the hold has done its
+    job: a confirmed booking gets the administrator's own entry, and a rejected
+    or cancelled one should free the slot again.
+
+    The booking a change replaced is left alone. The administrator is asked to
+    move or cancel its calendar entry by hand, and deleting by the id we stored
+    would remove the entry they had already dragged to the new time.
     """
     create = [r for r in rows
               if r['status'] == 'provisional' and not (r.get('metadata') or {}).get('calendar_event')]
     remove = [r for r in rows
-              if r['status'] != 'provisional' and (r.get('metadata') or {}).get('calendar_event')]
+              if r['status'] not in ('provisional', 'superseded')
+              and (r.get('metadata') or {}).get('calendar_event')]
     return {'create': create, 'remove': remove}
 
 

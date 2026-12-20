@@ -52,3 +52,25 @@ async def test_a_listed_request_is_answered_for_every_day(service, database, mon
                         lambda day, store, snapshot: shown.append(day) or [])
     await service.handle_text_message(event('11/25,27,30 空いてますか？'), user())
     assert sorted({d.strftime('%m/%d') for d in shown}) == ['11/25', '11/27', '11/30']
+
+
+def test_a_list_that_crosses_the_new_year_does_not_jump_a_year():
+    """"12.30.1" is 12/30 and 1/1. Read as 12/1 it has already gone by, and
+    rolling that forward lands eleven months past what was asked for."""
+    from datetime import datetime
+    from booking_rules import JST
+    from date_parser import parse_dates
+    now = JST.localize(datetime(2026, 12, 20))
+    assert [d.strftime('%Y-%m-%d') for d in parse_dates('12.30.1', now)] \
+        == ['2026-12-30', '2027-01-01']
+    assert [d.strftime('%Y-%m-%d') for d in parse_dates('2026/12/30.1', now)] \
+        == ['2026-12-30', '2027-01-01']
+
+
+def test_an_ascending_list_stays_in_its_month():
+    from datetime import datetime
+    from booking_rules import JST
+    from date_parser import parse_dates
+    now = JST.localize(datetime(2026, 11, 1))
+    assert [d.strftime('%Y-%m-%d') for d in parse_dates('11.25.27.30', now)] \
+        == ['2026-11-25', '2026-11-27', '2026-11-30']

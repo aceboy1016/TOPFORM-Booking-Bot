@@ -17,13 +17,38 @@ _DAY_LIST = re.compile(r'(?<![\d/月.])(\d{1,2})((?:\s*[.,、・]\s*\d{1,2}(?![/
 
 
 def expand_day_lists(text: str) -> str:
-    """Write every day of a list out as its own date."""
-    def spell(prefix, first, rest, suffix=''):
-        days = [first] + re.findall(r'\d{1,2}', rest)
-        return ' '.join(prefix + day + suffix for day in days)
-    text = _ISO_LIST.sub(lambda m: spell(f'{m[1]}/{m[2]}/', m[3], m[4]), text)
-    text = _MONTH_LIST.sub(lambda m: spell(f'{m[1]}/', m[2], m[3]), text)
-    return _DAY_LIST.sub(lambda m: spell('', m[1], m[2], '日'), text)
+    """Write every day of a list out as its own date.
+
+    "11.25.27.30" is one month's days. A day smaller than the one before it has
+    crossed into the next month, so "12.30.1" means 12/30 and 1/1 — not a 12/1
+    that already went by, which then rolls a whole year forward.
+    """
+    def walk(first, rest, month):
+        """Pair each day with its month, rolling over when the day drops."""
+        days = [int(first)] + [int(day) for day in re.findall(r'\d{1,2}', rest)]
+        previous = carried = 0
+        for day in days:
+            if day < previous: carried += 1
+            previous = day
+            yield day, (month - 1 + carried) % 12 + 1, carried
+
+    def spell_iso(m):
+        year, month = int(m[1]), int(m[2])
+        return ' '.join(f'{year + (month - 1 + carried) // 12}/{rolled}/{day}'
+                        for day, rolled, carried in walk(m[3], m[4], month))
+
+    def spell_month(m):
+        return ' '.join(f'{rolled}/{day}'
+                        for day, rolled, _ in walk(m[2], m[3], int(m[1])))
+
+    def spell_day(m):
+        # No month is named, so there is nothing to roll; the month is settled
+        # further on, against today.
+        return ' '.join(day + '日' for day in [m[1]] + re.findall(r'\d{1,2}', m[2]))
+
+    text = _ISO_LIST.sub(spell_iso, text)
+    text = _MONTH_LIST.sub(spell_month, text)
+    return _DAY_LIST.sub(spell_day, text)
 
 
 def parse_dates(text: str, now: datetime | None = None) -> list[datetime]:

@@ -126,3 +126,39 @@ async def test_the_title_uses_the_family_name_alone(client, database, stored, sh
     """フルネームは日毎の表示で長い。区切りが無ければ推測せずそのまま残す。"""
     await booked(database, name=stored)
     assert (await queue(client))['create'][0]['title'] == shown
+
+
+async def changed(database, original_public_id, days=5):
+    """The destination of a change: stored exactly like any other booking."""
+    slot = (datetime.now(JST) + timedelta(days=days)).replace(
+        hour=10, minute=0, second=0, microsecond=0)
+    bid = await database.save_booking('u', 'ebisu', slot.isoformat(), 'provisional', {
+        'customer_name': '木村 圭吾',
+        'change_from': {'id': original_public_id, 'type': 'db'}})
+    row = await database.get_booking(bid, 'u')
+    return row['public_id'], slot
+
+
+async def test_the_destination_of_a_change_is_put_on_the_calendar(client, database):
+    original, _ = await booked(database)
+    await client.post('/api/calendar/queue', headers=auth(), json={
+        'created': [{'id': original, 'event_id': 'evt-original'}]})
+    moved, slot = await changed(database, original)
+    entries = (await queue(client))['create']
+    assert [e['id'] for e in entries] == [moved], '変更先がカレンダーに入らない'
+    assert entries[0]['title'] == '(恵)木村様'
+    assert entries[0]['start'].startswith(slot.strftime('%Y-%m-%dT10:00'))
+
+
+async def test_the_booking_a_change_replaced_is_left_alone(client, database):
+    """The administrator moves or cancels the old entry by hand."""
+    original, _ = await booked(database)
+    await client.post('/api/calendar/queue', headers=auth(), json={
+        'created': [{'id': original, 'event_id': 'evt-original'}]})
+    moved, _ = await changed(database, original)
+    await client.post('/api/calendar/queue', headers=auth(), json={
+        'created': [{'id': moved, 'event_id': 'evt-moved'}]})
+    assert await database.review_booking(moved, 'confirmed', 'admin-event')
+    removals = [r['id'] for r in (await queue(client))['remove']]
+    assert original not in removals, '変更前の予定を勝手に消そうとしている'
+    assert removals == [moved], '確定後の仮の予定は引き上げる'
