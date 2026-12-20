@@ -50,7 +50,7 @@ async def remember(uid, ident, data):
         'last_request': str(ident), 'change_from': data.get('change_from')}))
 
 
-async def begin_change(service, token, uid, user, booking, desired=None, later=False):
+async def begin_change(service, token, uid, user, booking, desired=None, later=False, pending=None):
     if desired=='__deferred__':
         from schedule_conversation import deferred_options
         await deferred_options(service,token,uid,booking)
@@ -64,6 +64,8 @@ async def begin_change(service, token, uid, user, booking, desired=None, later=F
             'target_booking_type': booking['type'], 'store': booking['store'],
             'room_pref': user.get('room_pref'),
             'original_booking_info': {'dt': booking['dt'].isoformat(), 'store': booking['store']}}
+    # Changes stated in the same message that have not had their turn yet.
+    if pending: data['pending_pairs'] = pending
     if desired:
         for word, store in [('恵比寿','ebisu'),('半蔵門','hanzoomon')]:
             if word in desired: data['store']=store

@@ -9,13 +9,20 @@ alternatives when it is not.
 import json
 import re
 from datetime import timedelta
+from linebot.v3.messaging import FlexContainer, FlexMessage, TextMessage
 from calendar_service import check_availability, get_available_slots
 from config import STORE_NAMES
 from database import db
 from schedule_conversation import date_mentions, original_matches
 
-# "21日を25日17時" / "11/21→11/25" / "21日から25日に"
-CONNECTOR = re.compile(r'^[\s　]*(?:を|から|→|⇒|➡|↓|->|=>)[\s　]*(?:の)?[\s　]*$')
+# "21日を25日17時" / "11/21→11/25" / "1/9土曜17:30を1/10日曜10:00"
+# Naming the source's own weekday and time is how a member makes sure the right
+# booking is picked, so those stand between the date and the connector.
+CONNECTOR = re.compile(
+    # "12/20日曜" leaves only "曜" behind: the date pattern takes the 日 itself.
+    r'^[\s　]*(?:[（(]?[月火水木金土日]?曜日?[）)]?)?[\s　]*'
+    r'(?:(?:\d{1,2}[:：]\d{2}|\d{1,2}時(?:\d{1,2}分?)?)[\s　]*(?:から|より)?)?[\s　]*'
+    r'(?:を|から|→|⇒|➡|↓|->|=>)[\s　]*(?:の)?[\s　]*$')
 MAX_PAIRS = 5
 NEARBY_DAYS = (1, -1, 2, -2, 3, -3)
 WEEKDAY = '月火水木金土日'
@@ -76,10 +83,12 @@ def stamp(slot):
     return slot.strftime('%m/%d') + '（' + WEEKDAY[slot.weekday()] + '）' + slot.strftime('%H:%M')
 
 
-async def _choice(uid, booking, slot):
+async def _choice(uid, booking, slot, rest=()):
+    """The button also carries the changes still waiting their turn."""
     return await db.make_action(uid, {'a': 'conversation_select', 'intent': 'change',
                                       't': booking['type'], 'bid': booking['id'],
-                                      'desired': slot.strftime('%Y-%m-%d %H:%M')}, ttl=7 * 24 * 60)
+                                      'desired': slot.strftime('%Y-%m-%d %H:%M'),
+                                      'rest': [list(pair) for pair in rest]}, ttl=7 * 24 * 60)
 
 
 def _card(title, color, lines, buttons):
@@ -109,7 +118,7 @@ def _button(label, token, primary=False):
     return button
 
 
-async def _pair_card(service, uid, entries, snapshot, source, desired):
+async def _pair_card(service, uid, entries, snapshot, source, desired, rest=()):
     booking = resolve_source(service, entries, source)
     if not booking:
         return _card('🔎 元の予約が特定できません', '#64748B',
@@ -125,27 +134,59 @@ async def _pair_card(service, uid, entries, snapshot, source, desired):
     if check_availability(slot, store, snapshot)['is_available']:
         return _card('✅ ご希望の日時で変更できます', '#15803D',
                      ['変更前：' + before, '変更後：' + stamp(slot) + ' ' + STORE_NAMES[store]],
-                     [_button('この内容で変更を申し込む', await _choice(uid, booking, slot), True)])
+                     [_button('この内容で変更を申し込む', await _choice(uid, booking, slot, rest), True)])
     options = alternatives(slot, store, snapshot)
     lines = ['変更前：' + before, 'ご希望：' + stamp(slot) + ' は埋まっております🙇‍♂️']
     lines.append('近い時間の空きはこちらです😊' if options else '近い日にも空きがありませんでした。別の日程を教えてください😊')
-    buttons = [_button(stamp(option) + ' にする', await _choice(uid, booking, option)) for option in options]
+    buttons = [_button(stamp(option) + ' にする', await _choice(uid, booking, option, rest)) for option in options]
     return _card('🈵 ご希望の日時は埋まっています', '#B45309', lines, buttons)
 
 
 async def show(service, token, uid, user, text):
-    """Answer every change pair in one reply; False leaves routing unchanged."""
-    from booking_view import user_bookings
+    """Walk several changes stated in one message, one at a time.
+
+    Answering them all at once reads well but cannot work: only one change is
+    in progress at a time, so the second card reused the first card's source
+    and offered to move the wrong booking. One card is sent, and the next is
+    offered once that one has been submitted.
+    """
     found = pairs(text)
     if len(found) < 2:
         return False
+    found = found[:MAX_PAIRS]
+    card = await _first_card(service, uid, user, found)
+    await db.clear_session(uid)
+    note = ('🔄 ' + str(len(found)) + '件の変更ですね！\n\n'
+            '1件ずつ順番に進めます😊\nまずは1件目からご確認ください。\n'
+            '2件目は、1件目のお申し込みが済んでからご案内します。')
+    if len(pairs(text)) > MAX_PAIRS:
+        note += '\n\n※ 一度に' + str(MAX_PAIRS) + '件までです。残りは改めて送ってください。'
+    await service.reply_messages(token, [
+        TextMessage(text=note),
+        FlexMessage(alt_text='🔄 1件目の変更', contents=FlexContainer.from_dict(card))])
+    return True
+
+
+async def _first_card(service, uid, user, found):
+    from booking_view import user_bookings
     entries = await user_bookings(service, uid, user)
     snapshot = await service._get_bookings(force=True)
-    cards = [await _pair_card(service, uid, entries, snapshot, source, desired)
-             for source, desired in found[:MAX_PAIRS]]
+    source, desired = found[0]
+    return await _pair_card(service, uid, entries, snapshot, source, desired, found[1:])
+
+
+async def follow_up(service, token, uid, user, message, data):
+    """Offer the next change now that the one before it has been submitted.
+
+    Returns False when nothing is waiting, so the caller sends its own reply.
+    """
+    rest = [tuple(pair) for pair in ((data or {}).get('pending_pairs') or [])]
+    if not rest:
+        return False
+    card = await _first_card(service, uid, user, rest)
     await db.clear_session(uid)
-    note = '📅 ご希望の変更を1件ずつ確認しました。進めるものを選んでください😊'
-    if len(found) > MAX_PAIRS:
-        note = '📅 先頭' + str(MAX_PAIRS) + '件を確認しました。残りは改めて送ってください😊'
-    await service.reply_flex(token, note, {'type': 'carousel', 'contents': cards})
+    await service.reply_messages(token, [
+        TextMessage(text=message + '\n\n━━━━━━━━━━\n\n🔄 続けて、残り'
+                    + str(len(rest)) + '件の変更です。\n次はこちらをご確認ください😊'),
+        FlexMessage(alt_text='🔄 次の変更', contents=FlexContainer.from_dict(card))])
     return True

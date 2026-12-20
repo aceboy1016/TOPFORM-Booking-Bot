@@ -1176,7 +1176,10 @@ class LINEService:
                         if items:
                             quick_reply = QuickReply(items=items)
 
-                await self.reply_text(reply_token, success_msg, quick_reply=quick_reply)
+                # Several changes asked for at once are walked one at a time.
+                from change_pairs import follow_up
+                if not await follow_up(self, reply_token, user_id, user, success_msg, data):
+                    await self.reply_text(reply_token, success_msg, quick_reply=quick_reply)
                 
                 # The admin notification was committed atomically with the request.
 

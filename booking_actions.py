@@ -192,7 +192,7 @@ async def handle_action(service,event,user):
         if data.get('intent')=='cancel':
             await cancellation_confirmation(service,token,uid,booking)
         elif data.get('intent')=='change':
-            await begin_change(service,token,uid,user,booking,desired=data.get('desired'))
+            await begin_change(service,token,uid,user,booking,desired=data.get('desired'),pending=data.get('rest'))
         return
     if action=='scb':
         from conversation import begin_change
