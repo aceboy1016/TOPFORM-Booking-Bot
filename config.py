@@ -43,6 +43,8 @@ class Settings:
     FIRESTORE_PREFIX: str = os.getenv('FIRESTORE_PREFIX', 'topform')
     DATABASE_URL: str = os.getenv("DATABASE_URL", "")
     ADMIN_API_TOKEN: str = os.getenv("ADMIN_API_TOKEN", "")
+    # MY PACE専用の読み取りトークン。未設定なら窓口は閉じたまま（docs/MY-PACE.md）。
+    MY_PACE_API_TOKEN: str = os.getenv("MY_PACE_API_TOKEN", "")
     CUSTOMER_SHEET_NAME: str = os.getenv("CUSTOMER_SHEET_NAME", "")
     SESSION_TTL_MINUTES: int = 30
     BOOKING_SESSION_TTL_MINUTES: int = 7*24*60

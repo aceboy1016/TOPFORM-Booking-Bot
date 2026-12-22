@@ -50,6 +50,13 @@ async def require_admin(request:Request):
     if len(token)<32 or not secrets.compare_digest(value,'Bearer '+token):
         raise HTTPException(401,'Authentication required',headers={'WWW-Authenticate':'Bearer'})
 
+async def require_my_pace(request:Request):
+    # Separate from ADMIN_API_TOKEN: MY PACE must never be able to approve or list requests.
+    value=request.headers.get('authorization','')
+    token=settings.MY_PACE_API_TOKEN
+    if len(token)<32 or not secrets.compare_digest(value.encode(),('Bearer '+token).encode()):
+        raise HTTPException(401,'Authentication required',headers={'WWW-Authenticate':'Bearer'})
+
 @app.exception_handler(CalendarUnavailable)
 @app.exception_handler(SheetsUnavailable)
 async def unavailable(request,exc):
@@ -130,6 +137,17 @@ async def get_availability(date:str,store:Literal['ebisu','hanzoomon']='ebisu'):
 @app.get('/api/bookings/{line_user_id}',dependencies=[Depends(require_admin)])
 async def get_user_bookings(line_user_id:str):
     return {'bookings':await db.get_user_bookings(line_user_id,include_past=True)}
+
+class NextBookingQuery(BaseModel):
+    # In the body, not the path, so that LINE ids stay out of access logs.
+    line_user_id:str=Field(min_length=1,max_length=128)
+
+@app.post('/api/my-pace/next-booking',dependencies=[Depends(require_my_pace)])
+async def my_pace_next_booking(body:NextBookingQuery):
+    from booking_view import next_booking
+    customer=await google_call(sheets_service.get_customer_by_line_id,body.line_user_id)
+    if not customer: return {'registered':False,'booking':None}
+    return {'registered':True,'booking':await next_booking(line_service,body.line_user_id,customer)}
 
 @app.post('/api/check-waitlist',dependencies=[Depends(require_admin)])
 async def trigger_check_waitlist():

@@ -42,6 +42,25 @@ def counted_reservations(entries, rows):
     return [b for b in entries if (b['type'],b['id']) not in replacements]
 
 
+async def next_booking(service, user_id, customer):
+    """The one upcoming booking a member may see on MY PACE.
+
+    Deliberately leaves out ids, calendar titles, rooms and names: the caller
+    only needs when, where, and whether it is settled.
+    """
+    user={'display_name':customer['name'],'ambiguous_name':customer.get('ambiguous_name',False)}
+    entries=await user_bookings(service,user_id,user)
+    if not entries: return None
+    first=entries[0]
+    kept={b['id'] for b in entries if b['type']=='db' and b['status']=='provisional'}
+    rows=await db.get_user_bookings(user_id)
+    changing=any(r['public_id'] in kept
+                 and (r.get('metadata',{}).get('change_from') or {}).get('id')==first['id']
+                 and r['metadata']['change_from'].get('type')==first['type'] for r in rows)
+    return {'start':first['dt'].isoformat(),'store':first['store'],
+            'status':'confirmed' if first['status']=='confirmed' else 'provisional','changing':changing}
+
+
 async def monthly_usage_reply(service, token, uid, user, session):
     """Answer a side question without mutating the active booking draft."""
     import json
