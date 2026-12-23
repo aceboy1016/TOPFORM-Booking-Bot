@@ -55,7 +55,8 @@ def parse_dates(text: str, now: datetime | None = None) -> list[datetime]:
     now = as_jst(now or datetime.now(JST))
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
     text = unicodedata.normalize('NFKC', text)
-    text = re.sub(r'((?:\d{4}[/年-])?\d{1,2}[/月.-]\d{1,2}日?)\s*(?:[（(]?[月火水木金土日]曜(?:日)?[）)]?|[（(][月火水木金土日][）)])', r'\1', text)
+    # Leave a space where the weekday was: "1/2土曜17:00" must not become 1/21 7:00.
+    text = re.sub(r'((?:\d{4}[/年-])?\d{1,2}[/月.-]\d{1,2}日?)\s*(?:[（(]?[月火水木金土日]曜(?:日)?[）)]?|[（(][月火水木金土日][）)])', r'\1 ', text)
     text = expand_day_lists(text)
     dates = set()
     def add(y, m, d):
