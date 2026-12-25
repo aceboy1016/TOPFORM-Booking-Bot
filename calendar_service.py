@@ -31,6 +31,8 @@ from config import (
     BOOKING_DEADLINE_HOURS,
     ADVANCE_BOOKING_MONTHS,
     BUSINESS_HOURS,
+    LATE_SLOT_HOUR,
+    LATE_SLOT_PRECEDING_STARTS,
     STORE_CAPACITY,
     HOLIDAYS,
     FORCED_CLOSED_DAYS,
@@ -509,6 +511,21 @@ def check_availability(
     Main availability check (Synced with TypeScript logic).
     """
     slot_time = as_jst(slot_time)
+    result = _check_slot(slot_time, store, all_bookings)
+    if not result["is_available"] or (slot_time.hour, slot_time.minute) != (LATE_SLOT_HOUR, 0):
+        return result
+    # The 22:00 start is a last resort: never at Ebisu, and at Hanzomon only
+    # once every earlier evening start is gone.
+    if store == "ebisu":
+        return {"is_available": False, "reason": "outside_hours"}
+    if any(_check_slot(slot_time.replace(hour=h, minute=m), store, all_bookings)["is_available"]
+           for h, m in LATE_SLOT_PRECEDING_STARTS):
+        return {"is_available": False, "reason": "late_slot"}
+    return result
+
+
+def _check_slot(slot_time: datetime, store: str, all_bookings: BookingData) -> dict:
+    """One slot on its own, before the rule that ties 22:00 to earlier starts."""
     error = slot_error(slot_time, store, datetime.now(JST))
     if error:
         return {"is_available": False, "reason": error}

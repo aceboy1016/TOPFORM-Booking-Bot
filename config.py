@@ -125,8 +125,14 @@ HOLIDAY_DATA_LEAD_DAYS = 90
 # 営業時間
 BUSINESS_HOURS = {
     "weekday": {"start": 8, "end": 23},  # 最終枠 22:00
-    "weekend": {"start": 9, "end": 20},  # 最終枠 19:00
+    "weekend": {"start": 8, "end": 20},  # 土日。最終枠 19:00
+    "holiday": {"start": 9, "end": 20},  # 平日の祝日。最終枠 19:00
 }
+
+# 22:00開始の枠（早見表 ishihara-booking の booking-logic.ts と同じルール）
+# 恵比寿は常に受けない。半蔵門は下の開始時刻がすべて埋まっている日だけ受ける。
+LATE_SLOT_HOUR = 22
+LATE_SLOT_PRECEDING_STARTS = [(19, 0), (19, 30), (20, 0), (20, 30), (21, 0), (21, 30)]
 
 # 恵比寿店：Room A, Room B (2部屋)
 # 半蔵門店：最大3名同時

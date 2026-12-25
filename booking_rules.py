@@ -30,8 +30,11 @@ def uncovered_holiday_years(now: datetime | None = None, lead_days: int = HOLIDA
 
 
 def hours_for(day: datetime) -> dict:
+    # Same rule as the web timetable (ishihara-booking): a holiday that falls on
+    # a weekend keeps weekend hours; only weekday holidays open an hour later.
+    if day.weekday() >= 5: return BUSINESS_HOURS['weekend']
     holiday = day.strftime('%Y-%m-%d') in HOLIDAYS.get(day.year, [])
-    return BUSINESS_HOURS['weekend' if holiday or day.weekday() >= 5 else 'weekday']
+    return BUSINESS_HOURS['holiday' if holiday else 'weekday']
 
 def slot_error(slot: datetime, store: str, now: datetime | None = None) -> str | None:
     slot, now = as_jst(slot), as_jst(now or datetime.now(JST))
@@ -49,4 +52,4 @@ def parse_slot(day: str, time: str) -> datetime:
         raise ValueError('日時は YYYY-MM-DD と HH:MM で指定してください')
     return as_jst(datetime.strptime(f'{day} {time}', '%Y-%m-%d %H:%M'))
 
-REASONS = {'invalid_store':'店舗を選び直してください。', 'invalid_interval':'開始時刻は00分または30分で指定してください。', 'deadline':'開始3時間前を過ぎています。', 'too_far':'予約は2か月先の同日までです。', 'day_off':'休業日です。', 'outside_hours':'営業時間外です。', 'store_full':'ご希望の時間は現在ご案内できません。別の日時を教えてくださいね。', 'trainer_busy':'ご希望の時間は現在ご案内できません。別の日時を教えてくださいね。', 'travel_conflict':'ご希望の時間は現在ご案内できません。別の日時を教えてくださいね。', 'room_unknown':'ご希望の時間は現在ご案内できません。別の日時を教えてくださいね。'}
+REASONS = {'invalid_store':'店舗を選び直してください。', 'invalid_interval':'開始時刻は00分または30分で指定してください。', 'deadline':'開始3時間前を過ぎています。', 'too_far':'予約は2か月先の同日までです。', 'day_off':'休業日です。', 'outside_hours':'営業時間外です。', 'late_slot':'ご希望の時間は現在ご案内できません。別の日時を教えてくださいね。', 'store_full':'ご希望の時間は現在ご案内できません。別の日時を教えてくださいね。', 'trainer_busy':'ご希望の時間は現在ご案内できません。別の日時を教えてくださいね。', 'travel_conflict':'ご希望の時間は現在ご案内できません。別の日時を教えてくださいね。', 'room_unknown':'ご希望の時間は現在ご案内できません。別の日時を教えてくださいね。'}

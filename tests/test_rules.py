@@ -29,6 +29,37 @@ def test_leap_month_limit(): assert booking_limit(dt('2026-12-31T10:00')).date()
 @pytest.mark.parametrize('time,store,reason',[('22:30','ebisu','outside_hours'),('10:15','ebisu','invalid_interval'),('10:00','bad','invalid_store')])
 def test_slot_validation(time,store,reason): assert cs.check_availability(parse_slot('2026-09-15',time),store,data())['reason']==reason
 
+@pytest.mark.parametrize('slot,reason',[
+ # Weekends open at 8:00, also when the day is a holiday.
+ ('2027-02-06T07:30','outside_hours'),('2027-02-06T08:00',None),('2027-02-07T08:30',None),
+ ('2027-02-06T19:00',None),('2027-02-06T19:30','outside_hours'),('2027-03-21T08:00',None),
+ # Weekday holidays still open at 9:00 and close at 20:00.
+ ('2027-02-11T08:30','outside_hours'),('2027-02-11T09:00',None),('2027-02-11T19:30','outside_hours'),
+ # Ordinary weekdays are unchanged.
+ ('2027-02-10T07:30','outside_hours'),('2027-02-10T08:00',None),('2027-02-10T22:00',None)])
+def test_opening_hours_by_day_type(slot,reason):
+    assert slot_error(dt(slot),'hanzoomon',dt('2027-01-25T10:00'))==reason
+
+def test_ebisu_never_offers_the_2200_start():
+    slot=dt('2026-09-15T22:00')
+    assert cs.check_availability(slot,'ebisu',data())=={'is_available':False,'reason':'outside_hours'}
+    assert slot not in cs.get_available_slots(slot,'ebisu',data())
+    assert cs.check_availability(dt('2026-09-15T21:30'),'ebisu',data())['is_available']
+
+@pytest.mark.parametrize('busy,opens',[
+ ([],False),
+ ([('19:00','22:00')],True),
+ ([('19:00','21:00')],False),   # 21:00 and 21:30 are still open
+ ([('19:00','21:30')],False),   # 21:30 is still open
+ ([('20:00','22:00')],False),   # 19:00 is still open
+ ([('19:30','20:30'),('21:00','22:00')],True),  # no whole hour is left before 22:00
+ ([('19:00','23:00')],False)])  # 22:00 itself is taken
+def test_hanzomon_2200_opens_only_when_the_evening_is_full(busy,opens):
+    d=data();d.ishihara=[b(str(i),'2026-09-15T'+s,'2026-09-15T'+e,store='hanzoomon') for i,(s,e) in enumerate(busy)]
+    slot=dt('2026-09-15T22:00')
+    assert cs.check_availability(slot,'hanzoomon',d)['is_available'] is opens
+    assert (slot in cs.get_available_slots(slot,'hanzoomon',d)) is opens
+
 def test_half_hours(): assert any(s.minute==30 for s in cs.get_available_slots(dt('2026-09-15T00:00'),'ebisu',data()))
 
 def test_forced_closure(monkeypatch):
